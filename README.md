@@ -102,7 +102,7 @@ The disk image alone lacks the program and interpreter. Keep the local
 `build/android-linker/` directory for the verification commands. They
 reconstruct the launch from retained files without access to the SDK.
 
-Each boot runs thirteen launches of the same interpreter. The smoke test
+Each boot runs fourteen launches of the same interpreter. The smoke test
 uses QEMU TCG with `-cpu Nehalem,+rdrand` and allows ten minutes
 per boot. A custom VM must expose RDRAND. If the instruction is
 unavailable or its retry limit is reached, the eighth launch fails
@@ -123,6 +123,7 @@ with `android_entropy_unavailable` before writing to the caller.
 | Eleventh | Same first ten returns, then `sched_getscheduler(0)` returns 0 | Private anonymous read/write `mmap` for 49,152 bytes |
 | Twelfth | Same first eleven returns, then `mmap` returns `0x180000000` | `mprotect(0x180000000, 16384, PROT_NONE)` |
 | Thirteenth | Same first twelve returns, then the four-page guard takes effect and `mprotect` returns 0 | `sigaltstack(0x7fff0000e930, NULL)` |
+| Fourteenth | Same first thirteen returns, then `sigaltstack` returns 0 | `prctl` to name the 32 KiB suffix `thread signal stack` |
 
 All three tasks retire in each launch. From the fourth launch onward,
 both pointers in `kernel.android_linker_test.mapping_reply` must equal
@@ -179,18 +180,27 @@ zero and leaves four pages inaccessible. Check `protected_pages=4`,
 `writable_pages=8`, `guard_refused=true` and `suffix_verified=true`.
 The guest keeps all twelve backing pages until it retires the mapping.
 
-The final `held` record reports sequence 14, syscall 131, with the new
-signal stack descriptor at `0x7fff0000e930` and a null second argument.
-The guest leaves this request pending. Check `argument_count=2` and
-`frame_projected=true`. The supervisor compares the complete frames
-before omitting unused registers. The final `passed` record reports
-14 raw calls, 13 returns and 67 native operations. Replay checks these
-records and control flow. Only a live run checks the private memory.
+Launch thirteen holds sequence 14, syscall 131. The new descriptor is
+at `0x7fff0000e930` and the old-stack destination is null. Look for
+`argument_count=2` and `frame_projected=true`.
 
-Regenerate older logs before verification. The verifier needs all thirteen
-launches and their matching retained files. Its input limit is 224 KiB
+Launch fourteen adds `kernel.android_linker_test.altstack_reply`. The
+observer reads the 24-byte descriptor once. A proposed result of 1 must
+leave the same call pending. The zero reply registers the 32 KiB region
+at `0x180004000` with flags zero. Check `descriptor_verified`,
+`guard_preserved`, `registered` and `retired` in the receipt.
+
+The final `held` record has sequence 15, syscall 157 and five projected
+arguments. The label pointer is `0x600089c6`. Replay checks the exact
+name including its terminating NUL against the retained linker. The
+guest leaves the name request unanswered. Expect 15 raw calls, 14
+returns and 71 native operations. Live execution checks the private
+memory and retires the registration. No signal is delivered.
+
+Regenerate older logs before verification. The verifier needs all fourteen
+launches and their matching retained files. Its input limit is 256 KiB
 per boot and 4 KiB per record.
 
 The dynamic program's `hello.c` output remains a result from the stock
-emulator. For the preceding allocation step, see [ADR 0263](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/docs/adr/0263-map-the-android-linker-additional-stacks.md)
-and the [guest measurements](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/notebook/Development/2026-12-28%20Android%20Linker%20Additional%20Stacks.md).
+emulator. See the [preceding guard decision](https://github.com/exec-software/exec-anomalous/blob/4febe74cfcb8d5fdfa0e5d156e415ccc53ff4583/docs/adr/0267-protect-the-android-linker-stack-prefix.md)
+and [guest measurements](https://github.com/exec-software/exec-anomalous/blob/4febe74cfcb8d5fdfa0e5d156e415ccc53ff4583/notebook/Development/2026-12-28%20Android%20Linker%20Stack%20Guard.md).
