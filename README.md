@@ -1,6 +1,6 @@
 # Android x86-64 checks
 
-Use a Linux x86-64 host with the [Anomalous build prerequisites](../../readme.md),
+Use a Linux x86-64 host with the [Anomalous build prerequisites](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/readme.md),
 Python 3.11 or newer, GNU binutils and an [Android NDK](https://developer.android.com/ndk/guides/other_build_systems)
 that ships the x86-64 API 35 compiler. Run from the repository root.
 The recorded build used NDK `30.0.16248370`. An ordinary Anomalous build
@@ -16,7 +16,7 @@ export ANDROID_NDK_HOME="$HOME/Android/Sdk/ndk/30.0.16248370"
 
 The first command builds a private copy under `build/android-ndk-guest/`.
 It uses NDK Clang for the entry assembly and
-[startup C code](../../vessels/anomalous-linux-client/src/android_startup.c).
+[startup C code](https://github.com/exec-software/exec-anomalous-vessels-linux-client/blob/main/src/android_startup.c).
 A successful boot requires the startup checks, a real syscall, handoff
 to the Rust editor and a match with the native application baseline.
 It boots QEMU at 96 and 320 MiB and separately verifies the displayed
@@ -75,15 +75,15 @@ The process command also writes `stack.bin`. It refuses an existing
 output directory. Each nested ELF report uses the shared Linux layout
 schema. At the top level `executed` and `admitted` are both false.
 The Android identity, ordered dependencies and input hashes are review
-evidence only. See [ADR 0212](../../docs/adr/0212-start-android-with-the-native-ndk.md)
-for the accepted profile and [the reference run](../../notebook/Development/2026-12-25%20Android%20NDK%20Log.md)
+evidence only. See [ADR 0212](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/docs/adr/0212-start-android-with-the-native-ndk.md)
+for the accepted profile and [the reference run](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/notebook/Development/2026-12-25%20Android%20NDK%20Log.md)
 for the comparison with the stock emulator.
 
 ## Boot the Android 16 linker in Anomalous
 
 The optional guest test uses the API 35 command built above and only
 `linker64` from the runtime directory. It requires the two exact
-[measured inputs](../../notebook/Development/2026-12-25%20Android%20NDK%20Log.md)
+[measured inputs](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/notebook/Development/2026-12-25%20Android%20NDK%20Log.md)
 from NDK `30.0.16248370` and Android 16 Google APIs x86-64 revision 7.
 Other SDK revisions may produce different bytes. A digest mismatch stops
 the build. The test never searches the host for a replacement.
@@ -182,5 +182,5 @@ launches and their matching retained files. Its input limit is 192 KiB
 per boot and 4 KiB per record.
 
 The dynamic program's `hello.c` output remains a result from the stock
-emulator. See [ADR 0263](../../docs/adr/0263-map-the-android-linker-additional-stacks.md)
-and the [guest measurements](../../notebook/Development/2026-12-28%20Android%20Linker%20Additional%20Stacks.md).
+emulator. See [ADR 0263](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/docs/adr/0263-map-the-android-linker-additional-stacks.md)
+and the [guest measurements](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/notebook/Development/2026-12-28%20Android%20Linker%20Additional%20Stacks.md).

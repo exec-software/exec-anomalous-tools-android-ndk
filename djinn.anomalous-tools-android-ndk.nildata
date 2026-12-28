@@ -1,0 +1,30 @@
+nildata 1
+object
+  schema is "djinn.project.v1"
+  name is "anomalous-tools-android-ndk"
+  version is "v1-rc.1"
+  build is an object
+    driver is "project-unit"
+    licenseFile is "license"
+    versionFile is "version"
+    packageFiles is an array
+      item is "README.md"
+      item is "guest-smoke.sh"
+      item is "hello.c"
+      item is "package.md"
+      item is "test_inspect.py"
+    end array
+    command is an array
+      item is "../../djinn"
+      item is "run"
+      item is "--"
+      item is "android-ndk-inspect"
+    end array
+    test is an array
+      item is "../../djinn"
+      item is "run"
+      item is "--"
+      item is "android-ndk-guest-smoke"
+    end array
+  end object
+end object

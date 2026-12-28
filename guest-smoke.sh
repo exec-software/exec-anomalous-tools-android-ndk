@@ -23,11 +23,11 @@ mkdir -p "$source_root/tools" "$source_root/target/android-ndk"
 trap 'rm -rf -- "$source_root"' EXIT
 cd "$root"
 cp -a .cargo Cargo.toml Cargo.lock rust-toolchain.toml VERSION boot crates kernel assets targets vessels "$source_root/"
-cp -a tools/xtask tools/desktop-preferences-probe "$source_root/tools/"
+cp -a tools/xtask "$source_root/tools/"
 cd "$source_root"
 export CARGO_TARGET_DIR="$source_root/target"
 export ANOMALOUS_NDK_GUEST_ROOT="$source_root"
-client=vessels/anomalous-linux-client/src
+client=vessels/linux-client/src
 objects=target/android-ndk
 # Rename only the assembly call target. The kernel still enters the same
 # process entry, and the two inspected SYSCALL sites stay in entry.S.
