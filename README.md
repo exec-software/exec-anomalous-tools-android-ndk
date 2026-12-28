@@ -102,7 +102,7 @@ The disk image alone lacks the program and interpreter. Keep the local
 `build/android-linker/` directory for the verification commands. They
 reconstruct the launch from retained files without access to the SDK.
 
-Each boot runs twelve launches of the same interpreter. The smoke test
+Each boot runs thirteen launches of the same interpreter. The smoke test
 uses QEMU TCG with `-cpu Nehalem,+rdrand` and allows ten minutes
 per boot. A custom VM must expose RDRAND. If the instruction is
 unavailable or its retry limit is reached, the eighth launch fails
@@ -122,6 +122,7 @@ with `android_entropy_unavailable` before writing to the caller.
 | Tenth | Same first nine returns, then `prctl` returns 0 | `sched_getscheduler(0)` |
 | Eleventh | Same first ten returns, then `sched_getscheduler(0)` returns 0 | Private anonymous read/write `mmap` for 49,152 bytes |
 | Twelfth | Same first eleven returns, then `mmap` returns `0x180000000` | `mprotect(0x180000000, 16384, PROT_NONE)` |
+| Thirteenth | Same first twelve returns, then the four-page guard takes effect and `mprotect` returns 0 | `sigaltstack(0x7fff0000e930, NULL)` |
 
 All three tasks retire in each launch. From the fourth launch onward,
 both pointers in `kernel.android_linker_test.mapping_reply` must equal
@@ -163,24 +164,33 @@ of 1 and a return value of 0. Both the earlier hold and this reply have
 `argument_count=1` and `frame_projected=true`. Only the process ID is
 an input. Unused arguments and saved general registers appear as zero.
 
-The eleventh launch holds the third mapping request. In the twelfth,
+The eleventh launch holds the third mapping request. From the twelfth onward,
 check `kernel.android_linker_test.stack_mapping_reply` for six arguments,
 a rejected 16 KiB proposal, two stage refusals and a rejected completion
 with the earlier address `0x140000000`. The successful reply supplies
 49,152 bytes at `0x180000000`. Both earlier allocations remain live.
 
-The last `held` record has `argument_count=3` and `frame_projected=true`.
-Check sequence 13 for syscall 10 with arguments
-`[6442450944, 16384, 0, 0, 0, 0]`. The guest leaves page permissions
-unchanged. It compares complete frames before omitting unused registers.
-The last `passed` record reports 13 raw calls, 12 returns and 64 native
-operations. Replay checks the records and control flow. Only a live
-run can check the private memory contents.
+The twelfth launch stops at sequence 13, syscall 10. Its `held` record
+has three inputs, `[6442450944, 16384, 0]`. No permissions change there.
 
-Regenerate older logs before verification. The verifier needs all twelve
-launches and their matching retained files. Its input limit is 192 KiB
+The thirteenth launch records `kernel.android_linker_test.stack_guard_reply`.
+The observer first offers an invalid result of 1. The accepted reply returns
+zero and leaves four pages inaccessible. Check `protected_pages=4`,
+`writable_pages=8`, `guard_refused=true` and `suffix_verified=true`.
+The guest keeps all twelve backing pages until it retires the mapping.
+
+The final `held` record reports sequence 14, syscall 131, with the new
+signal stack descriptor at `0x7fff0000e930` and a null second argument.
+The guest leaves this request pending. Check `argument_count=2` and
+`frame_projected=true`. The supervisor compares the complete frames
+before omitting unused registers. The final `passed` record reports
+14 raw calls, 13 returns and 67 native operations. Replay checks these
+records and control flow. Only a live run checks the private memory.
+
+Regenerate older logs before verification. The verifier needs all thirteen
+launches and their matching retained files. Its input limit is 224 KiB
 per boot and 4 KiB per record.
 
 The dynamic program's `hello.c` output remains a result from the stock
-emulator. See [ADR 0263](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/docs/adr/0263-map-the-android-linker-additional-stacks.md)
+emulator. For the preceding allocation step, see [ADR 0263](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/docs/adr/0263-map-the-android-linker-additional-stacks.md)
 and the [guest measurements](https://github.com/exec-software/exec-anomalous/blob/bf6f6efb24af3ba1030d6426e3b54ba278bbeab0/notebook/Development/2026-12-28%20Android%20Linker%20Additional%20Stacks.md).
