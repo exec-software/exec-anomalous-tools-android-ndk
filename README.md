@@ -102,7 +102,7 @@ The disk image alone lacks the program and interpreter. Keep the local
 `build/android-linker/` directory for the verification commands. They
 reconstruct the launch from retained files without access to the SDK.
 
-Each boot runs fourteen launches of the same interpreter. The smoke test
+Each boot runs fifteen launches of the same interpreter. The smoke test
 uses QEMU TCG with `-cpu Nehalem,+rdrand` and allows ten minutes
 per boot. A custom VM must expose RDRAND. If the instruction is
 unavailable or its retry limit is reached, the eighth launch fails
@@ -124,6 +124,7 @@ with `android_entropy_unavailable` before writing to the caller.
 | Twelfth | Same first eleven returns, then `mmap` returns `0x180000000` | `mprotect(0x180000000, 16384, PROT_NONE)` |
 | Thirteenth | Same first twelve returns, then the four-page guard takes effect and `mprotect` returns 0 | `sigaltstack(0x7fff0000e930, NULL)` |
 | Fourteenth | Same first thirteen returns, then `sigaltstack` returns 0 | `prctl` to name the 32 KiB suffix `thread signal stack` |
+| Fifteenth | Same first fourteen returns, then the stack naming call returns 0 | `mprotect(0x60180000, 40960, PROT_READ)` for the linker's RELRO range |
 
 All three tasks retire in each launch. From the fourth launch onward,
 both pointers in `kernel.android_linker_test.mapping_reply` must equal
@@ -190,17 +191,25 @@ leave the same call pending. The zero reply registers the 32 KiB region
 at `0x180004000` with flags zero. Check `descriptor_verified`,
 `guard_preserved`, `registered` and `retired` in the receipt.
 
-The final `held` record has sequence 15, syscall 157 and five projected
-arguments. The label pointer is `0x600089c6`. Replay checks the exact
-name including its terminating NUL against the retained linker. The
-guest leaves the name request unanswered. Expect 15 raw calls, 14
-returns and 71 native operations. Live execution checks the private
-memory and retires the registration. No signal is delivered.
+Launch fourteen holds sequence 15, syscall 157 with five projected
+arguments. Replay checks the label at `0x600089c6` against the retained
+linker, including its terminating NUL.
 
-Regenerate older logs before verification. The verifier needs all fourteen
-launches and their matching retained files. Its input limit is 256 KiB
+Launch fifteen adds `kernel.android_linker_test.stack_name_reply`.
+The guest rejects result 1 and returns zero for the same pending call.
+Check that `name_hex` encodes all 20 bytes of `thread signal stack`
+including the NUL. The receipt covers only the registered 32 KiB suffix.
+The guest checks both names, the registration and the four guard pages
+again at sequence 16, then retires the thread and its mappings.
+
+The final `held` record is syscall 10 with three projected arguments.
+It requests read-only protection for ten pages of the interpreter.
+Expect 16 raw calls, 15 returns and 74 native operations in that launch.
+The guest leaves the protection request unanswered and delivers no signals.
+
+Regenerate older logs before verification. The verifier needs all fifteen
+launches and their matching retained files. Its input limit is 288 KiB
 per boot and 4 KiB per record.
 
 The dynamic program's `hello.c` output remains a result from the stock
-emulator. See the [preceding guard decision](https://github.com/exec-software/exec-anomalous/blob/4febe74cfcb8d5fdfa0e5d156e415ccc53ff4583/docs/adr/0267-protect-the-android-linker-stack-prefix.md)
-and [guest measurements](https://github.com/exec-software/exec-anomalous/blob/4febe74cfcb8d5fdfa0e5d156e415ccc53ff4583/notebook/Development/2026-12-28%20Android%20Linker%20Stack%20Guard.md).
+emulator. See the [signal stack registration decision](https://github.com/exec-software/exec-anomalous/blob/8ddb517106867743f0511d66fbe4040d9f61de8f/docs/adr/0270-register-the-android-linker-signal-stack.md).
