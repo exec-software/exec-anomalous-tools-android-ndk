@@ -102,7 +102,7 @@ The disk image alone lacks the program and interpreter. Keep the local
 `build/android-linker/` directory for the verification commands. They
 reconstruct the launch from retained files without access to the SDK.
 
-Each boot runs fifteen launches of the same interpreter. The smoke test
+Each boot runs sixteen launches of the same interpreter. The smoke test
 uses QEMU TCG with `-cpu Nehalem,+rdrand` and allows ten minutes
 per boot. A custom VM must expose RDRAND. If the instruction is
 unavailable or its retry limit is reached, the eighth launch fails
@@ -125,6 +125,7 @@ with `android_entropy_unavailable` before writing to the caller.
 | Thirteenth | Same first twelve returns, then the four-page guard takes effect and `mprotect` returns 0 | `sigaltstack(0x7fff0000e930, NULL)` |
 | Fourteenth | Same first thirteen returns, then `sigaltstack` returns 0 | `prctl` to name the 32 KiB suffix `thread signal stack` |
 | Fifteenth | Same first fourteen returns, then the stack naming call returns 0 | `mprotect(0x60180000, 40960, PROT_READ)` for the linker's RELRO range |
+| Sixteenth | Same first fifteen returns, then the ten RELRO pages become read-only and `mprotect` returns 0 | `prctl` to name the 112 KiB zero-fill range `.bss` |
 
 All three tasks retire in each launch. From the fourth launch onward,
 both pointers in `kernel.android_linker_test.mapping_reply` must equal
@@ -200,16 +201,27 @@ The guest rejects result 1 and returns zero for the same pending call.
 Check that `name_hex` encodes all 20 bytes of `thread signal stack`
 including the NUL. The receipt covers only the registered 32 KiB suffix.
 The guest checks both names, the registration and the four guard pages
-again at sequence 16, then retires the thread and its mappings.
+again at sequence 16.
 
-The final `held` record is syscall 10 with three projected arguments.
-It requests read-only protection for ten pages of the interpreter.
-Expect 16 raw calls, 15 returns and 74 native operations in that launch.
-The guest leaves the protection request unanswered and delivers no signals.
+Launch fifteen holds syscall 10 with three projected arguments. It
+requests read-only protection for ten interpreter pages. Launch sixteen
+adds `kernel.android_linker_test.relro_reply`. The guest refuses result
+1, then returns zero under the same caller ticket. Check that
+`protected_pages` is 10 and that `contents_preserved`, `write_denied`,
+`adjacent_writable` and `permissions_restored` are true. The guest checks
+all 40,960 relocated bytes in private memory. The log contains no copy
+of those bytes.
 
-Regenerate older logs before verification. The verifier needs all fifteen
-launches and their matching retained files. Its input limit is 288 KiB
+The final `held` record has sequence 17, syscall 157 and five projected
+arguments. Bionic requests the name `.bss` for 114,688 bytes starting
+at `0x6018d000`. Replay checks the label at `0x6000d478` against the
+retained interpreter, including its NUL. Expect 17 raw calls, 16 returns
+and 77 native operations in the last launch. The guest leaves this
+naming request unanswered and restores permissions before teardown.
+
+Regenerate older logs before verification. The verifier needs all sixteen
+launches and their matching retained files. Its input limit is 320 KiB
 per boot and 4 KiB per record.
 
 The dynamic program's `hello.c` output remains a result from the stock
-emulator. See the [signal stack registration decision](https://github.com/exec-software/exec-anomalous/blob/8ddb517106867743f0511d66fbe4040d9f61de8f/docs/adr/0270-register-the-android-linker-signal-stack.md).
+emulator. See the [signal stack naming decision](https://github.com/exec-software/exec-anomalous/blob/744244d64ba60e54a5bf423c04eb9dcc0567af4d/docs/adr/0272-name-the-android-linker-signal-stack.md).
