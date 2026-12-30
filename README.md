@@ -102,7 +102,7 @@ The disk image alone lacks the program and interpreter. Keep the local
 `build/android-linker/` directory for the verification commands. They
 reconstruct the launch from retained files without access to the SDK.
 
-Each boot runs seventeen launches of the same interpreter. The smoke test
+Each boot runs eighteen launches of the same interpreter. The smoke test
 uses QEMU TCG with `-cpu Nehalem,+rdrand` and allows ten minutes
 per boot. A custom VM must expose RDRAND. If the instruction is
 unavailable or its retry limit is reached, the eighth launch fails
@@ -127,6 +127,7 @@ with `android_entropy_unavailable` before writing to the caller.
 | Fifteenth | Same first fourteen returns, then the stack naming call returns 0 | `mprotect(0x60180000, 40960, PROT_READ)` for the linker's RELRO range |
 | Sixteenth | Same first fifteen returns, then the ten RELRO pages become read-only and `mprotect` returns 0 | `prctl` to name the 112 KiB zero-fill range `.bss` |
 | Seventeenth | Same first sixteen returns, then Bionic names the 112 KiB range `.bss` | `mprotect(0x60198000, 16384, PROT_READ)` for the linker's libc globals |
+| Eighteenth | Same first seventeen returns, then three calls change the protection of the same 16 KiB to read-only, writable and read-only again | `gettid()` |
 
 All three tasks retire in each launch. From the fourth launch onward,
 both pointers in `kernel.android_linker_test.mapping_reply` must equal
@@ -226,15 +227,27 @@ the zero reply the caller can still write to these pages. The guest
 rechecks the registered word, writable range, earlier names, signal
 stack guard and read-only RELRO contents on the next call.
 
-The final `held` record has sequence 18, syscall 10 and three projected
+Launch seventeen holds sequence 18, syscall 10 and three projected
 arguments. It requests read-only protection for 16,384 bytes starting
 at `0x60198000`. This matches `__dl___libc_globals` in the pinned linker.
 Expect 18 raw calls, 17 returns and 80 native operations in this launch.
-The protection request stays pending.
+The protection request stays pending in this launch.
+
+Launch eighteen adds three `kernel.android_linker_test.globals_reply`
+records. Check that each names the same four pages at `0x60198000`
+and preserves RELRO. Sequences 18, 19 and 20 request protection
+values 1, 3 and 1. The middle receipt alone has `write_denied=false`.
+The guest checks all 29 data pages across each suspended exchange and
+allows the caller to initialize its globals while they are writable.
+
+The final `held` record is sequence 21, syscall 186 (`gettid`). Check
+`argument_count=0` and `frame_projected=true`. All six argument words
+are zero. Expect 21 requests, 20 returns and 89 native operations in
+this launch. Teardown restores the original permissions.
 
 Regenerate older logs before verification. The verifier needs all
-seventeen launches and their matching retained files. Its input limit
-is 352 KiB per boot and 4 KiB per record.
+eighteen launches and their matching retained files. Its input limit
+is 400 KiB per boot and 4 KiB per record.
 
 The dynamic program's `hello.c` output remains a result from the stock
 emulator. See the [RELRO decision](https://github.com/exec-software/exec-anomalous/blob/ebb4880ff585d5f017ff159a60afbfd841d5136e/docs/adr/0277-protect-the-android-linker-relro-pages.md).
