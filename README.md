@@ -102,7 +102,7 @@ The disk image alone lacks the program and interpreter. Keep the local
 `build/android-linker/` directory for the verification commands. They
 reconstruct the launch from retained files without access to the SDK.
 
-Each boot runs eighteen launches of the same interpreter. The smoke test
+Each boot runs nineteen launches of the same interpreter. The smoke test
 uses QEMU TCG with `-cpu Nehalem,+rdrand` and allows ten minutes
 per boot. A custom VM must expose RDRAND. If the instruction is
 unavailable or its retry limit is reached, the eighth launch fails
@@ -128,6 +128,7 @@ with `android_entropy_unavailable` before writing to the caller.
 | Sixteenth | Same first fifteen returns, then the ten RELRO pages become read-only and `mprotect` returns 0 | `prctl` to name the 112 KiB zero-fill range `.bss` |
 | Seventeenth | Same first sixteen returns, then Bionic names the 112 KiB range `.bss` | `mprotect(0x60198000, 16384, PROT_READ)` for the linker's libc globals |
 | Eighteenth | Same first seventeen returns, then three calls change the protection of the same 16 KiB to read-only, writable and read-only again | `gettid()` |
+| Nineteenth | Same first twenty returns, then both `gettid()` calls return the registered ID | `mmap(NULL, 4096, 3, 0x22, -1, 0)` |
 
 All three tasks retire in each launch. From the fourth launch onward,
 both pointers in `kernel.android_linker_test.mapping_reply` must equal
@@ -240,14 +241,27 @@ values 1, 3 and 1. The middle receipt alone has `write_denied=false`.
 The guest checks all 29 data pages across each suspended exchange and
 allows the caller to initialize its globals while they are writable.
 
-The final `held` record is sequence 21, syscall 186 (`gettid`). Check
+Launch eighteen holds sequence 21, syscall 186 (`gettid`). Check
 `argument_count=0` and `frame_projected=true`. All six argument words
 are zero. Expect 21 requests, 20 returns and 89 native operations in
 this launch. Teardown restores the original permissions.
 
+Launch nineteen adds two `kernel.android_linker_test.thread_reply`
+records. Sequences 21 and 22 use the same system call instruction and
+different stack pointers. Each record must show a refused result of 2
+followed by the registered value 1. Check that both requests and both
+sets of projected frames have zero argument words. The second ticket
+must follow the first, and the registered word must still read 1 at
+retirement.
+
+The final `held` record is sequence 23, syscall 9. Expect all six raw
+inputs `[0, 4096, 3, 0x22, 0xffffffff, 0]` for a private, anonymous,
+read-write page. The caller retires before this page is allocated.
+Expect 23 requests, 22 returns and 95 native operations in this launch.
+
 Regenerate older logs before verification. The verifier needs all
-eighteen launches and their matching retained files. Its input limit
-is 400 KiB per boot and 4 KiB per record.
+nineteen launches and their matching retained files. Its input limit
+is 448 KiB per boot and 4 KiB per record.
 
 The dynamic program's `hello.c` output remains a result from the stock
 emulator. See the [RELRO decision](https://github.com/exec-software/exec-anomalous/blob/ebb4880ff585d5f017ff159a60afbfd841d5136e/docs/adr/0277-protect-the-android-linker-relro-pages.md).
