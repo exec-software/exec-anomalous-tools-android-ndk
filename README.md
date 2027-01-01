@@ -102,7 +102,7 @@ The disk image alone lacks the program and interpreter. Keep the local
 `build/android-linker/` directory for the verification commands. They
 reconstruct the launch from retained files without access to the SDK.
 
-Each boot runs twenty launches of the same interpreter. The smoke test
+Each boot runs twenty-one launches of the same interpreter. The smoke test
 uses QEMU TCG with `-cpu Nehalem,+rdrand` and allows ten minutes
 per boot. A custom VM must expose RDRAND. If the instruction is
 unavailable or its retry limit is reached, the eighth launch fails
@@ -130,6 +130,7 @@ with `android_entropy_unavailable` before writing to the caller.
 | Eighteenth | Same first seventeen returns, then three calls change the protection of the same 16 KiB to read-only, writable and read-only again | `gettid()` |
 | Nineteenth | Same first twenty returns, then both `gettid()` calls return the registered ID | `mmap(NULL, 4096, 3, 0x22, -1, 0)` |
 | Twentieth | Same first twenty-two returns, then the allocator receives one page at `0x1c0000000` | `prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, 0x1c0000000, 4096, "bionic_alloc_small_objects")` |
+| Twenty-first | Same first 23 returns, then the allocator name is installed | A second `mmap(NULL, 4096, 3, 0x22, -1, 0)` |
 
 All three tasks retire in each launch. From the fourth launch onward,
 both pointers in `kernel.android_linker_test.mapping_reply` must equal
@@ -267,16 +268,28 @@ the stack base. Expect one new data frame, four page-table frames and
 two leases. The three prior mappings remain live, including the guard.
 Withdrawal must restore the original counts.
 
-The final `held` record is sequence 24, syscall 157. Verify that the
+The twentieth launch’s `held` record is sequence 24, syscall 157. Verify that the
 five inputs name precisely this page and that the sixth word is masked.
 The retained interpreter must contain the 27 bytes of
 `bionic_alloc_small_objects` including its NUL at `0x60009406`.
 The guest stops before assigning the name. Expect 24 requests, 23
 returns and 101 native operations in this launch.
 
+Launch twenty-one resumes the caller from that same naming request.
+In `kernel.android_linker_test.allocator_name_reply`, check for a
+rejected result of 1 followed by a return of 0 on the same ticket.
+The label belongs to the 4 KiB page returned at sequence 23. Check
+`name_revalidated`, `name_retired` and the preservation of all three
+earlier names, the signal stack guard, RELRO and the protected globals.
+
+The last `held` record is sequence 25, syscall 9. It uses the same
+six arguments and instruction as sequence 23 but has its own ticket.
+The guest retires the caller before publishing a second page. Expect
+25 requests, 24 returns and 104 native operations in this launch.
+
 Regenerate older logs before verification. The verifier needs all
-twenty launches and their matching retained files. Its input limit
-is 512 KiB per boot and 4 KiB per record.
+twenty-one launches and their matching retained files. Its input limit
+is 576 KiB per boot and 4 KiB per record.
 
 The dynamic program's `hello.c` output remains a result from the stock
 emulator. See the [RELRO decision](https://github.com/exec-software/exec-anomalous/blob/ebb4880ff585d5f017ff159a60afbfd841d5136e/docs/adr/0277-protect-the-android-linker-relro-pages.md).
